@@ -5,6 +5,11 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+  # Weekdays, so a new Xcode or simulator image breaks CI here before it
+  # breaks a merchant build. Staggered with the other SDK repos.
+  schedule:
+    - cron: 10 9 * * 1-5
 
 jobs:
   build:
@@ -82,3 +87,20 @@ jobs:
             echo "build: $BUILD"
             exit 1
           fi
+
+  notify:
+    needs: [ci-complete]
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Slack Notification
+        uses: rtCamp/action-slack-notify@06cc13f74fa8d4d2296c09455d91e9453e4025f4 # v2
+        env:
+          SLACK_USERNAME: iOS SDK
+          SLACK_TITLE: iOS SDK
+          SLACK_WEBHOOK: ${{ secrets.SLACK_SDK_WEBHOOK_URL }}
+          SLACK_MSG_AUTHOR: gr4vy
+          SLACK_ICON_EMOJI: ":gr4vy-sdk:"
+          SLACK_COLOR: failure
+          SLACK_MESSAGE: "CI failed on main (${{ github.event_name }}): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          SLACK_FOOTER: ""
