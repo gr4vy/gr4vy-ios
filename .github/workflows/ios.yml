@@ -62,3 +62,23 @@ jobs:
           fi
           file_to_build=$(echo $file_to_build | awk '{$1=$1;print}')
           xcodebuild test -scheme "$scheme" -"$filetype_parameter" "$file_to_build" -destination "platform=iOS Simulator,name=iPhone 17" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO
+
+      - name: Build sample apps
+        run: |
+          for scheme in "Gr4vy SwiftUI Sample App" "Gr4vy UIKit Sample App"; do
+            xcodebuild build -scheme "$scheme" -project gr4vy-iOS.xcodeproj -destination "platform=iOS Simulator,name=iPhone 17" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO
+          done
+
+  ci-complete:
+    needs: [build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all jobs passed
+        env:
+          BUILD: ${{ needs.build.result }}
+        run: |
+          if [ "$BUILD" != "success" ]; then
+            echo "build: $BUILD"
+            exit 1
+          fi
