@@ -9,3 +9,8 @@ gr4vy-iOS/Gr4vyMessage.swift
 gr4vy-iOS/Models/Gr4vySetup.swift
 # What reaches merchants' logs
 gr4vy-iOS/Gr4vyLogger.swift
+# How Swift Package Manager builds the SDK, and what version ships
+Package.swift
+VERSION
+update_version.sh
+.github/workflows/release.yml

@@ -1,0 +1,215 @@
+name: Release
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] only pushes to main, never checks out PR code
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sha: ${{ steps.version.outputs.sha }}
+      release: ${{ steps.version.outputs.release }}
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Check out the commit CI tested
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Read the version
+        id: version
+        run: |
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          ID='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+          SEMVER="^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-$ID(\.$ID)*)?\$"
+          if [[ ! $VERSION =~ $SEMVER ]]; then
+            echo "::error::VERSION is '$VERSION', which isn't a semantic version"
+            exit 1
+          fi
+          if ! grep -qxF "  s.version = '$VERSION'" gr4vy-ios.podspec; then
+            echo "::error::gr4vy-ios.podspec doesn't say $VERSION. Run ./update_version.sh $VERSION."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          TAGGED=$(git rev-parse -q --verify "refs/tags/$VERSION^{commit}" || true)
+          if [ -n "$TAGGED" ] && [ "$TAGGED" != "$SHA" ]; then
+            echo "::notice::$VERSION is already released (tagged on $TAGGED). Nothing to release until VERSION is bumped."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check CI passed on this commit
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RESULT=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=ci-complete" \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.completed_at) | last | .conclusion // "missing"')
+          if [ "$RESULT" != "success" ]; then
+            echo "::error::ci-complete on $SHA is $RESULT. Wait for CI on main to pass."
+            exit 1
+          fi
+
+      - name: List what this release ships
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          PREVIOUS=$(git describe --tags --abbrev=0 "$SHA^" 2>/dev/null || true)
+          RANGE=${PREVIOUS:+$PREVIOUS..}$SHA
+          BASE=${PREVIOUS:-$(git hash-object -t tree /dev/null)}
+          {
+            echo "## Release $VERSION"
+            echo
+            echo "Commit \`$SHA\`, changes since ${PREVIOUS:-the first commit}."
+            echo
+            echo "| PR | Author | Approved by |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for COMMIT in $(git rev-list --first-parent "$RANGE"); do
+            PR=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/pulls" --jq '.[0].number // empty')
+            if [ -z "$PR" ]; then
+              echo "| \`${COMMIT:0:7}\` (no PR) | $(git log -1 --format=%an "$COMMIT") | **nobody** |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '"| #\(.number) \(.title | gsub("\\|"; "\\|")) | \(.user.login) "' \
+              | tr -d '\n' >> "$GITHUB_STEP_SUMMARY"
+            APPROVERS=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" \
+              --jq '[.[] | select(.state == "APPROVED") | .user.login] | unique | join(", ")')
+            echo "| ${APPROVERS:-**nobody**} |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          mapfile -t PROTECTED < <(grep -vE '^[[:space:]]*(#|$)' .github/merge-gate-protected.txt)
+          SENSITIVE=$(git diff --name-only "$BASE" "$SHA" -- .github "${PROTECTED[@]/%/*}")
+          if [ -n "$SENSITIVE" ]; then
+            {
+              echo
+              echo "**Changed paths a person must always review:**"
+              echo
+              echo "$SENSITIVE" | sed 's/^/- `/; s/$/`/'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  request-approval:
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Slack Notification
+        uses: rtCamp/action-slack-notify@06cc13f74fa8d4d2296c09455d91e9453e4025f4 # v2
+        env:
+          SLACK_USERNAME: iOS SDK
+          SLACK_TITLE: iOS SDK
+          SLACK_WEBHOOK: ${{ secrets.SLACK_SDK_WEBHOOK_URL }}
+          SLACK_MSG_AUTHOR: gr4vy
+          SLACK_ICON_EMOJI: ":gr4vy-sdk:"
+          SLACK_FOOTER: ""
+          SLACK_COLOR: "#F3AB0E"
+          SLACK_MESSAGE: "${{ needs.prepare.outputs.version }} is waiting for release approval: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+  # A release approver approves this job in the release-manual Environment.
+  approve:
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release-manual
+    permissions: {}
+    steps:
+      - run: echo "Release approved."
+
+  # Swift Package Manager installs from git tags, so the tag is the release.
+  # Only the gr4vy-sdk-release App may create tags (tag ruleset), and its key
+  # lives in the sdk-release Environment, which only main can use.
+  release:
+    needs: [prepare, approve]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: sdk-release
+    permissions: {}
+    steps:
+      - name: Mint a gr4vy-sdk-release token
+        id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.SDK_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SDK_RELEASE_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
+      - name: Tag and publish the release
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          if ! TAGGED=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$VERSION" --jq '.sha' 2>/dev/null); then
+            TAGGED=""
+          fi
+          if [ -z "$TAGGED" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$VERSION" -f sha="$SHA" --silent
+          elif [ "$TAGGED" != "$SHA" ]; then
+            echo "::error::$VERSION is already tagged on $TAGGED"
+            exit 1
+          fi
+          if DRAFT=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$DRAFT" = "true" ]; then
+              echo "::error::A draft release for $VERSION exists. Publish or delete it, then run the workflow again."
+              exit 1
+            fi
+            echo "Release $VERSION already exists"
+            exit 0
+          fi
+          PRERELEASE=()
+          if [[ $VERSION == *-* ]]; then PRERELEASE=(--prerelease); fi
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$VERSION" --generate-notes "${PRERELEASE[@]}"
+
+  notify:
+    needs: [prepare, release]
+    if: always() && (needs.prepare.result == 'failure' || needs.prepare.outputs.release == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Slack Notification
+        uses: rtCamp/action-slack-notify@06cc13f74fa8d4d2296c09455d91e9453e4025f4 # v2
+        env:
+          SLACK_USERNAME: iOS SDK
+          SLACK_TITLE: iOS SDK
+          SLACK_WEBHOOK: ${{ secrets.SLACK_SDK_WEBHOOK_URL }}
+          SLACK_MSG_AUTHOR: gr4vy
+          SLACK_ICON_EMOJI: ":gr4vy-sdk:"
+          SLACK_FOOTER: ""
+          SLACK_COLOR: "${{ needs.release.result == 'success' && 'success' || 'failure' }}"
+          SLACK_MESSAGE_ON_SUCCESS: "${{ needs.prepare.outputs.version }} is released: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.prepare.outputs.version }}"
+          SLACK_MESSAGE_ON_FAILURE: "Release ${{ needs.prepare.outputs.version || 'from main' }} failed or was rejected: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

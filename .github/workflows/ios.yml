@@ -74,6 +74,16 @@ jobs:
             xcodebuild build -scheme "$scheme" -project gr4vy-iOS.xcodeproj -destination "platform=iOS Simulator,name=iPhone 17" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO
           done
 
+      # Swift Package Manager builds from Package.swift alone, outside the
+      # Xcode project. Copy the package so the project doesn't interfere.
+      - name: Build as a Swift package
+        run: |
+          PKG="$RUNNER_TEMP/gr4vy-ios-package"
+          mkdir -p "$PKG"
+          cp -R Package.swift gr4vy-iOS "$PKG/"
+          cd "$PKG"
+          xcodebuild build -scheme gr4vy-ios -destination "platform=iOS Simulator,name=iPhone 17" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO
+
   ci-complete:
     needs: [build]
     if: always()
