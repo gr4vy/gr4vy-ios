@@ -54,12 +54,12 @@ struct CheckoutView: View {
                                             shadows: Gr4vyShadows(focusRing: "0 0 0 2px #ffffff, 0 0 0 4px #4844ff")),
                           onEvent: { event in
             switch event {
-            case .transactionFailed(let transactionID, let status, let paymentMethodID):
+            case .transactionFailed(let transactionID, let status, let paymentMethodID, _):
                 print("Handle transactionFailed here, ID: \(transactionID), Status: \(status), PaymentMethodID: \(paymentMethodID ?? "Unknown")")
                 outcome = .failure(reason: "transactionFailed")
                 presentingModal = true
                 return
-            case .transactionCreated(let transactionID, let status, let paymentMethodID):
+            case .transactionCreated(let transactionID, let status, let paymentMethodID, _):
                 print("Handle transactionCreated here, ID: \(transactionID), Status: \(status), PaymentMethodID: \(paymentMethodID ?? "Unknown")")
                 outcome = .success
                 presentingModal = true
@@ -71,6 +71,8 @@ struct CheckoutView: View {
                 return
             case .cancelled:
                 print("User cancelled")
+                return
+            case .cardDetailsChanged:
                 return
             }
         })
