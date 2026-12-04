@@ -15,7 +15,7 @@ gr4vy-ios doesn't contain any external dependencies.
 ### Minimum Deployment Level
 
 > **Note**:
-> The minimum deployment level required for this SDK is `14.0`
+> The minimum deployment level required for this SDK is `15.0`
 
 ### CocoaPods
 
