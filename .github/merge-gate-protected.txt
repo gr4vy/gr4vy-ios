@@ -2,6 +2,7 @@
 gr4vy-ios.podspec
 gr4vy-iOS.xcodeproj/
 # Where the embed page loads from, where the token goes, and which URLs the page may open
+gr4vy-iOS/Gr4vy.swift
 gr4vy-iOS/Gr4vyUtility.swift
 gr4vy-iOS/Gr4vyViewController.swift
 gr4vy-iOS/Gr4vyMessage.swift
