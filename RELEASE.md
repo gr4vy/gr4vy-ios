@@ -27,3 +27,6 @@ A merge that doesn't change `VERSION` doesn't release. To retry a failed
 release, run the `Release` workflow on `main` from the Actions tab.
 
 Only the gr4vy-sdk-release App can create tags. A tag ruleset enforces this.
+The App needs **Contents** and **Workflows** read and write: GitHub refuses a
+new tag whose workflow files differ from `main`'s without the second, which
+happens when a workflow change merges while a release waits for approval.
