@@ -17,7 +17,25 @@ gr4vy-ios doesn't contain any external dependencies.
 > **Note**:
 > The minimum deployment level required for this SDK is `15.0`
 
+### Swift Package Manager
+
+In Xcode, select **File > Add Package Dependencies**, enter `https://github.com/gr4vy/gr4vy-ios` and add the `gr4vy-ios` library to your target. Or add it to your `Package.swift`:
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/gr4vy/gr4vy-ios", from: "2.11.1")
+],
+targets: [
+    .target(name: "YOUR_TARGET_NAME", dependencies: [
+        .product(name: "gr4vy-ios", package: "gr4vy-ios")
+    ])
+]
+```
+
 ### CocoaPods
+
+> **Note**:
+> CocoaPods trunk became read-only in December 2026. Versions up to `2.10.0` stay available through CocoaPods; later versions ship through Swift Package Manager.
 
 [CocoaPods](https://guides.cocoapods.org/using/using-cocoapods.html) is a dependency manager for Cocoa projects. For usage and installation instructions, visit their website. To integrate gr4vy-ios into your Xcode project using CocoaPods, specify it in your `Podfile`:
 
