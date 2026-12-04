@@ -44,7 +44,7 @@ targets: [
 use_frameworks!
 
 target 'YOUR_TARGET_NAME' do
-    pod 'gr4vy-ios', '2.3.0'
+    pod 'gr4vy-ios', '2.10.0'
 end
 ```
 
