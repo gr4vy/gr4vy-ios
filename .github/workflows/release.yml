@@ -165,6 +165,9 @@ jobs:
           private-key: ${{ secrets.SDK_RELEASE_APP_PRIVATE_KEY }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
+          # GitHub refuses a new tag whose workflow files differ from main's
+          # without this, which happens when main moved on during approval.
+          permission-workflows: write
 
       - name: Tag and publish the release
         env:
