@@ -11,16 +11,21 @@ versions don't go to CocoaPods.
    ```
 
    This updates `VERSION`, `gr4vy-ios.podspec` and the install example in
-   `README.md`.
+   `README.md`, and starts a `2.11.2` section in `CHANGELOG.md`.
+
+   Then write the 2.11.2 entries in `CHANGELOG.md`, under `Breaking changes`,
+   `Added`, `Changed` or `Fixed`. The release stops without them, and they
+   become the release notes.
 
 2. Open a pull request and merge it when CI passes.
 
-3. CI on `main` starts the `Release` workflow. It checks the version, waits for
-   approval in the `release-manual` environment, and posts a request in
+3. CI on `main` starts the `Release` workflow. It checks the version and the
+   changelog, waits for approval in the `release-manual` environment, and posts a request in
    #sdk-updates.
 
 4. Approve the run. The gr4vy-sdk-release App tags the merge commit and
-   publishes the GitHub release with generated notes. The result goes to
+   publishes the GitHub release, with the version's `CHANGELOG.md`
+   section as its notes and the merged PRs folded below. The result goes to
    #sdk-updates.
 
 A merge that doesn't change `VERSION` doesn't release. To retry a failed
