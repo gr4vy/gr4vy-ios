@@ -84,15 +84,48 @@ jobs:
           cd "$PKG"
           xcodebuild build -scheme gr4vy-ios -destination "platform=iOS Simulator,name=iPhone 17" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO
 
+  changelog:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # The Release workflow stops without this section, so a bump without it
+      # would merge a version that can't be released.
+      - name: Check a version bump has changelog entries
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          BEFORE=$(git show "$BASE:VERSION" 2>/dev/null | tr -d '[:space:]' || true)
+          if [ "$VERSION" = "$BEFORE" ]; then
+            echo "The version is still $VERSION; nothing to check."
+            exit 0
+          fi
+          scripts/changelog-section.sh "$VERSION" > /dev/null
+          echo "CHANGELOG.md has entries for $VERSION."
+
   ci-complete:
-    needs: [build]
+    needs: [build, changelog]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify all jobs passed
         env:
+          CHANGELOG: ${{ needs.changelog.result }}
           BUILD: ${{ needs.build.result }}
         run: |
+          if [ "$CHANGELOG" != "success" ] && [ "$CHANGELOG" != "skipped" ]; then
+            echo "changelog: $CHANGELOG"
+            exit 1
+          fi
           if [ "$BUILD" != "success" ]; then
             echo "build: $BUILD"
             exit 1
