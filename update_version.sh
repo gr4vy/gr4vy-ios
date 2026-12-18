@@ -22,5 +22,11 @@ echo "$NEW_VERSION" > VERSION
 sed -i '' "s/^\(  s\.version = '\).*\('\)$/\1$NEW_VERSION\2/" gr4vy-ios.podspec
 sed -i '' "s|\(\.package(url: \"https://github.com/gr4vy/gr4vy-ios\", from: \"\)[^\"]*\(\")\)|\1$NEW_VERSION\2|" README.md
 
+# Start the changelog section, unless it's there already
+if ! awk -v v="$NEW_VERSION" '$1 == "##" && $2 == v { found = 1 } END { exit !found }' CHANGELOG.md; then
+    awk -v h="## $NEW_VERSION - $(date +%Y-%m-%d)" '!done && /^## / { print h "\n"; done = 1 } { print }' CHANGELOG.md > CHANGELOG.md.tmp
+    mv CHANGELOG.md.tmp CHANGELOG.md
+fi
+
 echo "Version set to $NEW_VERSION in VERSION, gr4vy-ios.podspec and README.md."
-echo "Next: merge it in a PR, then approve the Release run that starts once CI passes on main."
+echo "Next: write the $NEW_VERSION entries in CHANGELOG.md (the release stops without them), merge it in a PR, then approve the Release run that starts once CI passes on main."
