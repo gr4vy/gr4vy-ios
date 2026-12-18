@@ -80,4 +80,6 @@ Each section uses some of these headings, in this order: `Breaking changes`, `Ad
 
 - `Gr4vyStore` has a new value, `preselect`. Use it to show the option to store the payment method as selected by default. It requires `buyerId` or `buyerExternalIdentifier`.
 
+## Older releases
+
 Older releases are on [GitHub](https://github.com/gr4vy/gr4vy-ios/releases).
