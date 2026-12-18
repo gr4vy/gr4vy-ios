@@ -14,8 +14,8 @@ versions don't go to CocoaPods.
    `README.md`, and starts a `2.11.2` section in `CHANGELOG.md`.
 
    Then write the 2.11.2 entries in `CHANGELOG.md`, under `Breaking changes`,
-   `Added`, `Changed` or `Fixed`. The release stops without them, and they
-   become the release notes.
+   `Added`, `Changed` or `Fixed`. CI fails the PR without them,
+   and they become the release notes.
 
 2. Open a pull request and merge it when CI passes.
 
